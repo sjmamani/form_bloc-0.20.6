@@ -84,7 +84,15 @@ class ListFieldBloc<T extends FieldBloc>
           name: name ?? Uuid().v1(),
           fieldBlocs: fieldBlocs ?? [],
           formBloc: null,
-        ));
+        )) {
+    on<AddFieldBlocToListFieldBloc<T>>(_onAddFieldBlocToListFieldBloc);
+    on<RemoveFieldBlocAtFromListFieldBloc>(
+        _onRemoveFieldBlocAtFromListFieldBloc);
+    on<RemoveWhereFieldBlocFromListFieldBloc<T>>(
+        _onRemoveWhereFieldBlocFromListFieldBloc);
+    on<AddFormBlocAndAutoValidateToListFieldBloc>(
+        _onAddFormBlocAndAutoValidateToListFieldBloc);
+  }
 
   List<T> get value => state.fieldBlocs;
 
@@ -99,76 +107,90 @@ class ListFieldBloc<T extends FieldBloc>
   void removeFieldBlocsWhere(bool Function(T element) test) =>
       add(RemoveWhereFieldBlocFromListFieldBloc<T>(test));
 
-  @override
-  Stream<ListFieldBlocState<T>> mapEventToState(
-      ListFieldBlocEvent event) async* {
-    if (event is AddFieldBlocToListFieldBloc<T>) {
-      final stateSnapshot = state;
-      if (event.fieldBloc != null) {
-        final newState = stateSnapshot._copyWith(
-          fieldBlocs: List<T>.from(stateSnapshot.fieldBlocs)
-            ..add(event.fieldBloc!),
+  void _onAddFieldBlocToListFieldBloc(
+    AddFieldBlocToListFieldBloc<T> event,
+    Emitter<ListFieldBlocState<T>> emit,
+  ) {
+    final stateSnapshot = state;
+    if (event.fieldBloc != null) {
+      final newState = stateSnapshot._copyWith(
+        fieldBlocs: List<T>.from(stateSnapshot.fieldBlocs)
+          ..add(event.fieldBloc!),
+      );
+
+      emit(newState);
+
+      if (state.formBloc != null) {
+        _addFormBlocAndAutoValidateToFieldBlocs(
+          fieldBlocs: [event.fieldBloc!],
+          formBloc: state.formBloc,
         );
-
-        yield newState;
-
-        if (state.formBloc != null) {
-          _addFormBlocAndAutoValidateToFieldBlocs(
-            fieldBlocs: [event.fieldBloc!],
-            formBloc: state.formBloc,
-          );
-
-          state.formBloc?.add(RefreshFieldBlocsSubscription());
-        }
-      }
-    } else if (event is RemoveFieldBlocAtFromListFieldBloc) {
-      final stateSnapshot = state;
-
-      if ((stateSnapshot.fieldBlocs.length > event.index)) {
-        final newFieldBlocs = List<T>.from(stateSnapshot.fieldBlocs);
-
-        /// closes all fieldBlocs
-        FormBlocUtils.getAllFieldBlocs([newFieldBlocs.removeAt(event.index)])
-            .forEach((dynamic fieldBloc) => fieldBloc.close);
-
-        yield state._copyWith(fieldBlocs: newFieldBlocs);
 
         state.formBloc?.add(RefreshFieldBlocsSubscription());
       }
-    } else if (event is RemoveWhereFieldBlocFromListFieldBloc<T>) {
-      final stateSnapshot = state;
+    }
+  }
 
+  void _onRemoveFieldBlocAtFromListFieldBloc(
+    RemoveFieldBlocAtFromListFieldBloc event,
+    Emitter<ListFieldBlocState<T>> emit,
+  ) {
+    final stateSnapshot = state;
+
+    if ((stateSnapshot.fieldBlocs.length > event.index)) {
       final newFieldBlocs = List<T>.from(stateSnapshot.fieldBlocs);
 
-      final fieldBlocsRemoved = <T>[];
-
-      newFieldBlocs.removeWhere((e) {
-        if (event.test(e)) {
-          fieldBlocsRemoved.add(e);
-          return true;
-        }
-        return false;
-      });
-
       /// closes all fieldBlocs
-      FormBlocUtils.getAllFieldBlocs(fieldBlocsRemoved)
+      FormBlocUtils.getAllFieldBlocs([newFieldBlocs.removeAt(event.index)])
           .forEach((dynamic fieldBloc) => fieldBloc.close);
 
-      final newState = state._copyWith(fieldBlocs: newFieldBlocs);
-
-      yield newState;
+      emit(state._copyWith(fieldBlocs: newFieldBlocs));
 
       state.formBloc?.add(RefreshFieldBlocsSubscription());
-    } else if (event is AddFormBlocAndAutoValidateToListFieldBloc) {
-      _autoValidate = event.autoValidate;
-
-      yield state._copyWith(formBloc: event.formBloc);
-
-      _addFormBlocAndAutoValidateToFieldBlocs(
-        fieldBlocs: state.fieldBlocs,
-        formBloc: event.formBloc,
-      );
     }
+  }
+
+  void _onRemoveWhereFieldBlocFromListFieldBloc(
+    RemoveWhereFieldBlocFromListFieldBloc<T> event,
+    Emitter<ListFieldBlocState<T>> emit,
+  ) {
+    final stateSnapshot = state;
+
+    final newFieldBlocs = List<T>.from(stateSnapshot.fieldBlocs);
+
+    final fieldBlocsRemoved = <T>[];
+
+    newFieldBlocs.removeWhere((e) {
+      if (event.test(e)) {
+        fieldBlocsRemoved.add(e);
+        return true;
+      }
+      return false;
+    });
+
+    /// closes all fieldBlocs
+    FormBlocUtils.getAllFieldBlocs(fieldBlocsRemoved)
+        .forEach((dynamic fieldBloc) => fieldBloc.close);
+
+    final newState = state._copyWith(fieldBlocs: newFieldBlocs);
+
+    emit(newState);
+
+    state.formBloc?.add(RefreshFieldBlocsSubscription());
+  }
+
+  void _onAddFormBlocAndAutoValidateToListFieldBloc(
+    AddFormBlocAndAutoValidateToListFieldBloc event,
+    Emitter<ListFieldBlocState<T>> emit,
+  ) {
+    _autoValidate = event.autoValidate;
+
+    emit(state._copyWith(formBloc: event.formBloc));
+
+    _addFormBlocAndAutoValidateToFieldBlocs(
+      fieldBlocs: state.fieldBlocs,
+      formBloc: event.formBloc,
+    );
   }
 
   void _addFormBlocAndAutoValidateToFieldBlocs({

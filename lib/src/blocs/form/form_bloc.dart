@@ -63,6 +63,7 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
                 progress: 0.0,
               )
             : FormBlocLoaded(null, isEditing: isEditing)) {
+    on<FormBlocEvent>(_onEvent);
     _callOnLoadingIfNeeded(isLoading);
     _initSetupAreAllFieldsValidSubscription();
   }
@@ -147,43 +148,41 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
     }
   }
 
-  @override
-  Stream<FormBlocState<SuccessResponse, FailureResponse>> mapEventToState(
-    FormBlocEvent event,
-  ) async* {
+  FutureOr<void> _onEvent(FormBlocEvent event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
     if (event is SubmitFormBloc) {
-      yield* _onSubmitFormBloc();
+      _onSubmitFormBloc(emit);
     } else if (event is UpdateFormBlocState<SuccessResponse, FailureResponse>) {
-      yield event.state;
+      emit(event.state);
     } else if (event is ClearFormBloc) {
-      yield* _onClearFormBloc();
+      _onClearFormBloc();
     } else if (event is ReloadFormBloc) {
       if (state is! FormBlocLoading) {
-        yield state.toLoading();
+        emit(state.toLoading());
         await _callInBlocContext(onLoading);
       }
     } else if (event is LoadFormBloc) {
       await _callInBlocContext(onLoading);
     } else if (event is CancelSubmissionFormBloc) {
-      yield* _onCancelSubmissionFormBloc();
+      await _onCancelSubmissionFormBloc(emit);
     } else if (event is UpdateFormBlocStateIsValid) {
-      yield* _onUpdateFormBlocStateIsValid(event);
+      _onUpdateFormBlocStateIsValid(event, emit);
     } else if (event is DeleteFormBloc) {
-      yield* _onDeleteFormBloc();
+      await _onDeleteFormBloc(emit);
     } else if (event is RefreshFieldBlocsSubscription) {
-      yield* _onRefreshFieldBlocsSubscription(event);
+      _onRefreshFieldBlocsSubscription();
     } else if (event is PreviousStepFormBlocEvent) {
-      yield* _onPreviousStep();
+      _onPreviousStep(emit);
     } else if (event is UpdateCurrentStepFormBlocEvent) {
-      yield* _onUpdateCurrentStepFormBlocEvent(event);
+      _onUpdateCurrentStepFormBlocEvent(event, emit);
     } else if (event is AddFieldBloc) {
-      yield* _onAddFieldBloc(event);
+      await _onAddFieldBloc(event, emit);
     } else if (event is AddFieldBlocs) {
-      yield* _onAddFieldBlocs(event);
+      await _onAddFieldBlocs(event, emit);
     } else if (event is RemoveFieldBloc) {
-      yield* _onRemoveFieldBloc(event);
+      await _onRemoveFieldBloc(event, emit);
     } else if (event is RemoveFieldBlocs) {
-      yield* _onRemoveFieldBlocs(event);
+      await _onRemoveFieldBlocs(event, emit);
     }
   }
 
@@ -409,8 +408,8 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
   // EVENTS IMPLEMENTATIONS
   // ===========================================================================
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onSubmitFormBloc() async* {
+  void _onSubmitFormBloc(
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) {
     // TODO: Check when is the last step, but not can submit again, and then go to previous step and try to submit again.
     final stateSnapshot = state;
 
@@ -421,14 +420,14 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
         notValidStep != stateSnapshot.lastStep) {
       // go to the first step invalid
 
-      yield FormBlocSubmissionFailed(
+      emit(FormBlocSubmissionFailed(
         stateSnapshot._isValidByStep,
         isEditing: stateSnapshot.isEditing,
         fieldBlocs: stateSnapshot._fieldBlocs,
         currentStep: state.currentStep,
-      );
-      yield stateSnapshot.toLoaded();
-      yield stateSnapshot._copyWith(currentStep: notValidStep);
+      ));
+      emit(stateSnapshot.toLoaded());
+      emit(stateSnapshot._copyWith(currentStep: notValidStep));
     } else if (stateSnapshot.canSubmit && _canSubmit) {
       _canSubmit = false;
       unawaited(_onSubmittingSubscription?.cancel());
@@ -535,8 +534,8 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
     }
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onUpdateFormBlocStateIsValid(UpdateFormBlocStateIsValid event) async* {
+  void _onUpdateFormBlocStateIsValid(UpdateFormBlocStateIsValid event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) {
     final stateSnapshot = state;
 
     final newState = stateSnapshot._copyWith(
@@ -545,21 +544,19 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
         fieldBlocs: Map.from(
             stateSnapshot._fieldBlocs ?? <int, Map<String, FieldBloc>>{}));
 
-    yield newState;
+    emit(newState);
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onClearFormBloc() async* {
+  void _onClearFormBloc() {
     final allSingleFieldBlocs =
         FormBlocUtils.getAllSingleFieldBlocs(state.fieldBlocs()!.values);
 
     allSingleFieldBlocs.forEach((fieldBloc) => fieldBloc.clear());
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onCancelSubmissionFormBloc() async* {
-    final FormBlocState<SuccessResponse, FailureResponse>? stateSnapshot =
-        state;
+  Future<void> _onCancelSubmissionFormBloc(
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
+    final stateSnapshot = state;
     if (stateSnapshot is FormBlocSubmitting<SuccessResponse, FailureResponse> &&
         !stateSnapshot.isCanceling) {
       final newState = FormBlocSubmitting<SuccessResponse, FailureResponse>(
@@ -570,58 +567,51 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
         fieldBlocs: stateSnapshot._fieldBlocs,
         currentStep: stateSnapshot.currentStep,
       );
-      yield newState;
-      await Rx.merge([
-        Stream.value(state),
-        stream,
-      ]).firstWhere((state) => state == newState);
+      emit(newState);
+      await stream.firstWhere((state) => state == newState);
 
       await _callInBlocContext(onCancelingSubmission);
     }
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onDeleteFormBloc() async* {
+  Future<void> _onDeleteFormBloc(
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
     final stateSnapshot = state;
-    yield FormBlocDeleting(
+    emit(FormBlocDeleting(
       stateSnapshot._isValidByStep,
       isEditing: stateSnapshot.isEditing,
       fieldBlocs: stateSnapshot._fieldBlocs,
       currentStep: stateSnapshot.currentStep,
       deletingProgress: 0.0,
-    );
+    ));
     await _callInBlocContext(onDeleting);
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onRefreshFieldBlocsSubscription(
-    RefreshFieldBlocsSubscription event,
-  ) async* {
+  void _onRefreshFieldBlocsSubscription() {
     _setupAreAllFieldsValidSubscriptionSubject.add(state._fieldBlocs!);
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onPreviousStep() async* {
+  void _onPreviousStep(
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) {
     final stateSnapshot = state;
     final newCurrentStep = stateSnapshot.currentStep - 1;
     if (newCurrentStep >= 0 &&
         stateSnapshot._fieldBlocs!.keys.contains(newCurrentStep)) {
-      yield stateSnapshot._copyWith(currentStep: newCurrentStep);
+      emit(stateSnapshot._copyWith(currentStep: newCurrentStep));
     }
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>>
-      _onUpdateCurrentStepFormBlocEvent(
-          UpdateCurrentStepFormBlocEvent event) async* {
+  void _onUpdateCurrentStepFormBlocEvent(UpdateCurrentStepFormBlocEvent event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) {
     final stateSnapshot = state;
 
     if (stateSnapshot._fieldBlocs!.containsKey(event.step)) {
-      yield stateSnapshot._copyWith(currentStep: event.step);
+      emit(stateSnapshot._copyWith(currentStep: event.step));
     }
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>> _onAddFieldBloc(
-      AddFieldBloc event) async* {
+  Future<void> _onAddFieldBloc(AddFieldBloc event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
     final fieldBloc = event.fieldBloc;
     final step = event.step;
 
@@ -679,16 +669,13 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
 
     _setupAreAllFieldsValidSubscriptionSubject.add(newFieldBlocs);
 
-    yield newState;
+    emit(newState);
 
-    await Rx.merge([
-      Stream.value(state),
-      stream,
-    ]).firstWhere((state) => state == newState);
+    await stream.firstWhere((state) => state == newState);
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>> _onRemoveFieldBloc(
-      RemoveFieldBloc event) async* {
+  Future<void> _onRemoveFieldBloc(RemoveFieldBloc event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
     final fieldBloc = event.fieldBloc;
 
     final stateSnapshot = state;
@@ -732,17 +719,14 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
 
       _setupAreAllFieldsValidSubscriptionSubject.add(newFieldBlocs);
 
-      yield newState;
+      emit(newState);
 
-      await Rx.merge([
-        Stream.value(state),
-        stream,
-      ]).firstWhere((state) => state == newState);
+      await stream.firstWhere((state) => state == newState);
     }
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>> _onRemoveFieldBlocs(
-      RemoveFieldBlocs event) async* {
+  Future<void> _onRemoveFieldBlocs(RemoveFieldBlocs event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
     final fieldBlocs = event.fieldBlocs;
 
     if (fieldBlocs.isNotEmpty) {
@@ -796,17 +780,14 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
 
       _setupAreAllFieldsValidSubscriptionSubject.add(newFieldBlocs);
 
-      yield newState;
+      emit(newState);
 
-      await Rx.merge([
-        Stream.value(state),
-        stream,
-      ]).firstWhere((state) => state == newState);
+      await stream.firstWhere((state) => state == newState);
     }
   }
 
-  Stream<FormBlocState<SuccessResponse, FailureResponse>> _onAddFieldBlocs(
-      AddFieldBlocs event) async* {
+  Future<void> _onAddFieldBlocs(AddFieldBlocs event,
+      Emitter<FormBlocState<SuccessResponse, FailureResponse>> emit) async {
     final fieldBlocs = event.fieldBlocs;
     final step = event.step;
 
@@ -874,12 +855,9 @@ abstract class FormBloc<SuccessResponse, FailureResponse> extends Bloc<
 
       _setupAreAllFieldsValidSubscriptionSubject.add(newFieldBlocs);
 
-      yield newState;
+      emit(newState);
 
-      await Rx.merge([
-        Stream.value(state),
-        stream,
-      ]).firstWhere((state) => state == newState);
+      await stream.firstWhere((state) => state == newState);
     }
   }
 }

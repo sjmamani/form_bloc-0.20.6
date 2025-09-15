@@ -111,6 +111,7 @@ abstract class SingleFieldBloc<
         super(initialState) {
     FormBlocObserver.overrideDelegateOfBlocSupervisor();
     _setUpAsyncValidatorsSubscription();
+    on<FieldBlocEvent>(_onEvent);
   }
 
   /// Returns [Stream] of selected [Suggestion]s.
@@ -240,42 +241,41 @@ abstract class SingleFieldBloc<
       add(UpdateFieldBlocExtraData<ExtraData>(extraData));
 
   @mustCallSuper
-  @override
-  Stream<State> mapEventToState(FieldBlocEvent event) async* {
+  FutureOr<void> _onEvent(FieldBlocEvent event, Emitter<State> emit) {
     if (event is UpdateFieldBlocInitialValue<Value>) {
-      yield* _onUpdateFieldBlocInitialValue(event);
+      _onUpdateFieldBlocInitialValue(event, emit);
     } else if (event is UpdateFieldBlocValue<Value>) {
-      yield* _onUpdateFieldBlocValue(event);
+      _onUpdateFieldBlocValue(event, emit);
     } else if (event is AddValidators<Value>) {
-      yield* _onAddValidators(event);
+      _onAddValidators(event, emit);
     } else if (event is UpdateValidators<Value>) {
-      yield* _onUpdateValidators(event);
+      _onUpdateValidators(event, emit);
     } else if (event is UpdateSuggestions<Suggestion>) {
-      yield* _onUpdateSuggestions(event);
+      _onUpdateSuggestions(event, emit);
     } else if (event is SelectSuggestion<Suggestion>) {
-      yield* _onSelectSuggestion(event);
+      _onSelectSuggestion(event);
     } else if (event is ValidateFieldBloc) {
-      yield* _onValidateFieldBloc(event);
+      _onValidateFieldBloc(event, emit);
     } else if (event is ResetFieldBlocStateIsValidated) {
-      yield* _onResetFieldBlocStateIsValidated();
+      _onResetFieldBlocStateIsValidated(emit);
     } else if (event is UpdateFieldBlocStateError) {
-      yield* _onUpdateFieldBlocStateError(event);
+      _onUpdateFieldBlocStateError(event, emit);
     } else if (event is UpdateFieldBlocState) {
-      yield event.state as State;
+      emit(event.state as State);
     } else if (event is SubscribeToFieldBlocs) {
-      yield* _onSubscribeToFieldBlocs(event);
+      _onSubscribeToFieldBlocs(event, emit);
     } else if (event is AddFieldBlocError) {
-      yield* _onAddFieldBlocError(event);
+      _onAddFieldBlocError(event, emit);
     } else if (event is AddAsyncValidators<Value>) {
-      yield* _onAddAsyncValidators(event);
+      _onAddAsyncValidators(event, emit);
     } else if (event is UpdateAsyncValidators<Value>) {
-      yield* _onUpdateAsyncValidators(event);
+      _onUpdateAsyncValidators(event, emit);
     } else if (event is UpdateFieldBlocExtraData<ExtraData>) {
-      yield* _onUpdateFieldBlocExtraData(event);
+      _onUpdateFieldBlocExtraData(event, emit);
     } else if (event is AddFormBlocAndAutoValidateToFieldBloc) {
-      yield* _onAddFormBlocAndAutoValidateToFieldBloc(event);
+      _onAddFormBlocAndAutoValidateToFieldBloc(event, emit);
     } else {
-      yield* _mapCustomEventToState(event);
+      return _mapCustomEventToState(event, emit);
     }
   }
 
@@ -284,7 +284,7 @@ abstract class SingleFieldBloc<
   /// like [UpdateFieldBlocItems], [AddFieldBlocItem],
   /// [RemoveFieldBlocItem], [SelectMultiSelectFieldBlocValue],
   /// [DeselectMultiSelectFieldBlocValue].
-  Stream<State> _mapCustomEventToState(FieldBlocEvent event) async* {}
+  FutureOr<void> _mapCustomEventToState(FieldBlocEvent event, Emitter<State> emit) {}
 
   /// Check [value] in each validator.
   ///
@@ -359,47 +359,48 @@ abstract class SingleFieldBloc<
     }
   }
 
-  Stream<State> _onUpdateFieldBlocValue(
-      UpdateFieldBlocValue<Value> event) async* {
+  void _onUpdateFieldBlocValue(
+      UpdateFieldBlocValue<Value> event, Emitter<State> emit) {
     if (_canUpdateValue(value: event.value, isInitialValue: false)) {
       final error = _getError(event.value);
 
       final isValidating =
           _getAsyncValidatorsError(value: event.value, error: error);
 
-      yield state.copyWith(
+      emit(state.copyWith(
         value: Optional.fromNullable(event.value),
         error: Optional.fromNullable(error),
         isInitial: false,
         isValidated: _isValidated(isValidating),
         isValidating: isValidating,
-      ) as State;
+      ) as State);
     }
   }
 
-  Stream<State> _onUpdateFieldBlocInitialValue(
-      UpdateFieldBlocInitialValue<Value> event) async* {
+  void _onUpdateFieldBlocInitialValue(
+      UpdateFieldBlocInitialValue<Value> event, Emitter<State> emit) {
     if (_canUpdateValue(value: event.value, isInitialValue: true)) {
       final error = _getError(event.value);
 
       final isValidating =
           _getAsyncValidatorsError(value: event.value, error: error);
 
-      yield state.copyWith(
+      emit(state.copyWith(
         value: Optional.fromNullable(event.value),
         error: Optional.fromNullable(error),
         isInitial: true,
         isValidated: _isValidated(isValidating),
         isValidating: isValidating,
-      ) as State;
+      ) as State);
     }
   }
 
-  Stream<State> _onAddValidators(AddValidators<Value?> event) async* {
-    yield* _addValidators(event.validators);
+  void _onAddValidators(AddValidators<Value?> event, Emitter<State> emit) {
+    _addValidators(event.validators, emit);
   }
 
-  Stream<State> _onAddAsyncValidators(AddAsyncValidators<Value> event) async* {
+  void _onAddAsyncValidators(
+      AddAsyncValidators<Value> event, Emitter<State> emit) {
     _asyncValidators.addAll(event.asyncValidators);
 
     final error = _getError(state.value);
@@ -407,14 +408,14 @@ abstract class SingleFieldBloc<
     final isValidating =
         _getAsyncValidatorsError(value: state.value, error: error);
 
-    yield state.copyWith(
+    emit(state.copyWith(
       error: Optional.fromNullable(error),
       isValidated: _isValidated(isValidating),
       isValidating: isValidating,
-    ) as State;
+    ) as State);
   }
 
-  Stream<State> _onUpdateValidators(UpdateValidators<Value?> event) async* {
+  void _onUpdateValidators(UpdateValidators<Value?> event, Emitter<State> emit) {
     _validators = event.validators;
 
     final error = _getError(state.value);
@@ -422,15 +423,15 @@ abstract class SingleFieldBloc<
     final isValidating =
         _getAsyncValidatorsError(value: state.value, error: error);
 
-    yield state.copyWith(
+    emit(state.copyWith(
       error: Optional.fromNullable(error),
       isValidated: _isValidated(isValidating),
       isValidating: isValidating,
-    ) as State;
+    ) as State);
   }
 
-  Stream<State> _onUpdateAsyncValidators(
-      UpdateAsyncValidators<Value> event) async* {
+  void _onUpdateAsyncValidators(
+      UpdateAsyncValidators<Value> event, Emitter<State> emit) {
     _asyncValidators = event.asyncValidators;
 
     final error = _getError(state.value);
@@ -438,46 +439,47 @@ abstract class SingleFieldBloc<
     final isValidating =
         _getAsyncValidatorsError(value: state.value, error: error);
 
-    yield state.copyWith(
+    emit(state.copyWith(
       error: Optional.fromNullable(error),
       isValidated: _isValidated(isValidating),
       isValidating: isValidating,
-    ) as State;
+    ) as State);
   }
 
-  Stream<State> _onUpdateSuggestions(
-      UpdateSuggestions<Suggestion> event) async* {
-    yield state.copyWith(
+  void _onUpdateSuggestions(
+      UpdateSuggestions<Suggestion> event, Emitter<State> emit) {
+    emit(state.copyWith(
       suggestions: Optional.fromNullable(event.suggestions),
-    ) as State;
+    ) as State);
   }
 
-  Stream<State> _onSelectSuggestion(SelectSuggestion<Suggestion> event) async* {
+  void _onSelectSuggestion(SelectSuggestion<Suggestion> event) {
     if (event.suggestion != null) {
       _selectedSuggestionSubject.add(event.suggestion);
     }
   }
 
-  Stream<State> _onValidateFieldBloc(ValidateFieldBloc event) async* {
-    yield* _validateFieldBloc(event.updateIsInitial);
+  void _onValidateFieldBloc(ValidateFieldBloc event, Emitter<State> emit) {
+    _validateFieldBloc(event.updateIsInitial, emit);
   }
 
-  Stream<State> _onResetFieldBlocStateIsValidated() async* {
-    yield state.copyWith(isValidated: false) as State;
+  void _onResetFieldBlocStateIsValidated(Emitter<State> emit) {
+    emit(state.copyWith(isValidated: false) as State);
   }
 
-  Stream<State> _onUpdateFieldBlocStateError(
-      UpdateFieldBlocStateError event) async* {
+  void _onUpdateFieldBlocStateError(
+      UpdateFieldBlocStateError event, Emitter<State> emit) {
     if (state.value == event.value) {
-      yield state.copyWith(
+      emit(state.copyWith(
         error: Optional.fromNullable(event.error),
         isValidating: false,
         isValidated: true,
-      ) as State;
+      ) as State);
     }
   }
 
-  Stream<State> _onSubscribeToFieldBlocs(SubscribeToFieldBlocs event) async* {
+  void _onSubscribeToFieldBlocs(
+      SubscribeToFieldBlocs event, Emitter<State> emit) {
     unawaited(_revalidateFieldBlocsSubscription?.cancel());
     if (event.fieldBlocs.isNotEmpty) {
       _revalidateFieldBlocsSubscription = Rx.combineLatest<dynamic, void>(
@@ -498,47 +500,48 @@ abstract class SingleFieldBloc<
       );
 
       if (_autoValidate) {
-        yield* _validateFieldBloc(false);
+        _validateFieldBloc(false, emit);
       } else {
-        yield state.copyWith(isValidated: false) as State;
+        emit(state.copyWith(isValidated: false) as State);
       }
     }
   }
 
-  Stream<State> _onAddFieldBlocError(AddFieldBlocError event) async* {
+  void _onAddFieldBlocError(AddFieldBlocError event, Emitter<State> emit) {
     if (event.isPermanent) {
-      yield* _addValidators(
+      _addValidators(
         [(value) => value == event.value ? event.error : null],
+        emit,
         true,
       );
     } else {
-      yield state.copyWith(
+      emit(state.copyWith(
         isValidated: false,
         isInitial: false,
         error: Optional.fromNullable(event.error),
-      ) as State;
+      ) as State);
     }
   }
 
-  Stream<State> _onUpdateFieldBlocExtraData(
-      UpdateFieldBlocExtraData<ExtraData> event) async* {
-    yield state.copyWith(
+  void _onUpdateFieldBlocExtraData(
+      UpdateFieldBlocExtraData<ExtraData> event, Emitter<State> emit) {
+    emit(state.copyWith(
       extraData: Optional.fromNullable(event.extraData),
-    ) as State;
+    ) as State);
   }
 
-  Stream<State> _onAddFormBlocAndAutoValidateToFieldBloc(
-      AddFormBlocAndAutoValidateToFieldBloc event) async* {
+  void _onAddFormBlocAndAutoValidateToFieldBloc(
+      AddFormBlocAndAutoValidateToFieldBloc event, Emitter<State> emit) {
     _autoValidate = event.autoValidate;
     if (!_autoValidate) {
-      yield state.copyWith(
+      emit(state.copyWith(
         error: Optional.absent(),
         isValidated: false,
         isValidating: false,
         formBloc: event.formBloc,
-      ) as State;
+      ) as State);
     } else {
-      yield state.copyWith(formBloc: event.formBloc) as State;
+      emit(state.copyWith(formBloc: event.formBloc) as State);
     }
   }
 
@@ -560,7 +563,7 @@ abstract class SingleFieldBloc<
                   error = await asyncValidator(value);
                   if (error != null) break;
                 }
-                              return UpdateFieldBlocStateError(error: error, value: value);
+                return UpdateFieldBlocStateError(error: error, value: value);
               }).call(value).asStream()),
         )
         .listen(add as void Function(dynamic)?);
@@ -571,11 +574,11 @@ abstract class SingleFieldBloc<
     }
   }
 
-  Stream<State> _addValidators(List<Validator<Value?>> validators,
-      [bool forceValidation = false]) async* {
+  void _addValidators(List<Validator<Value?>> validators, Emitter<State> emit,
+      [bool forceValidation = false]) {
     _validators.addAll(validators);
     if (_autoValidate || forceValidation) {
-      yield* _validateFieldBloc(false);
+      _validateFieldBloc(false, emit);
     }
   }
 
@@ -584,7 +587,7 @@ abstract class SingleFieldBloc<
     return '$runtimeType';
   }
 
-  Stream<State> _validateFieldBloc(bool updateIsInitial) async* {
+  void _validateFieldBloc(bool updateIsInitial, Emitter<State> emit) {
     final error = _getError(
       state.value,
       forceValidation: true,
@@ -596,11 +599,11 @@ abstract class SingleFieldBloc<
       forceValidation: true,
     );
 
-    yield state.copyWith(
+    emit(state.copyWith(
       error: Optional.fromNullable(error),
       isInitial: updateIsInitial ? false : state.isInitial,
       isValidated: !isValidating,
       isValidating: isValidating,
-    ) as State;
+    ) as State);
   }
 }

@@ -51,14 +51,16 @@ class GroupFieldBloc extends Bloc<GroupFieldBlocEvent, GroupFieldBlocState>
     with FieldBloc {
   GroupFieldBloc(List<FieldBloc> fieldBlocs, {String? name})
       : super(GroupFieldBlocState(
-            name: name ?? Uuid().v1(), fieldBlocs: fieldBlocs));
+            name: name ?? Uuid().v1(), fieldBlocs: fieldBlocs)) {
+    on<AddFormBlocAndAutoValidateToGroupFieldBloc>(
+        _onAddFormBlocAndAutoValidateToGroupFieldBloc);
+  }
 
-  @override
-  Stream<GroupFieldBlocState> mapEventToState(
-      GroupFieldBlocEvent event) async* {
-    if (event is AddFormBlocAndAutoValidateToGroupFieldBloc) {
-      yield state._copyWith(formBloc: event.formBloc);
-    }
+  void _onAddFormBlocAndAutoValidateToGroupFieldBloc(
+    AddFormBlocAndAutoValidateToGroupFieldBloc event,
+    Emitter<GroupFieldBlocState> emit,
+  ) {
+    emit(state._copyWith(formBloc: event.formBloc));
   }
 
   @override

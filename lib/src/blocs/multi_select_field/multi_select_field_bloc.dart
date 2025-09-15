@@ -146,36 +146,37 @@ class MultiSelectFieldBloc<Value, ExtraData> extends SingleFieldBloc<
       add(DeselectMultiSelectFieldBlocValue(valueToDeselect));
 
   @override
-  Stream<MultiSelectFieldBlocState<Value, ExtraData>> _mapCustomEventToState(
+  void _mapCustomEventToState(
     FieldBlocEvent event,
-  ) async* {
+    Emitter<MultiSelectFieldBlocState<Value, ExtraData>> emit,
+  ) {
     if (event is UpdateFieldBlocItems<Value>) {
       var items = event.items ?? [];
       items = SingleFieldBloc._itemsWithoutDuplicates(items);
 
-      yield state.copyWith(
+      emit(state.copyWith(
         items: Optional.fromNullable(items),
         value: items.contains(value) ? null : Optional.of([]),
-      );
+      ));
     } else if (event is AddFieldBlocItem<Value>) {
       var items = state.items ?? [];
-      yield state.copyWith(
+      emit(state.copyWith(
         items: Optional.fromNullable(
           SingleFieldBloc._itemsWithoutDuplicates(
             List<Value>.from(items)..add(event.item),
           ),
         ),
-      );
+      ));
     } else if (event is RemoveFieldBlocItem<Value>) {
       var items = state.items;
       if (items != null && items.isNotEmpty) {
         items = SingleFieldBloc._itemsWithoutDuplicates(
           List<Value>.from(items)..remove(event.item),
         );
-        yield state.copyWith(
+        emit(state.copyWith(
           items: Optional.fromNullable(items),
           value: items.contains(value) ? null : Optional.of([]),
-        );
+        ));
       }
     } else if (event is SelectMultiSelectFieldBlocValue<Value>) {
       var newValue = state.value;
@@ -188,13 +189,13 @@ class MultiSelectFieldBloc<Value, ExtraData> extends SingleFieldBloc<
         final isValidating =
             _getAsyncValidatorsError(value: newValue, error: error);
 
-        yield state.copyWith(
+        emit(state.copyWith(
           value: Optional.fromNullable(newValue),
           error: Optional.fromNullable(error),
           isInitial: false,
           isValidated: _isValidated(isValidating),
           isValidating: isValidating,
-        );
+        ));
       }
     } else if (event is DeselectMultiSelectFieldBlocValue<Value>) {
       var newValue = state.value;
@@ -206,13 +207,13 @@ class MultiSelectFieldBloc<Value, ExtraData> extends SingleFieldBloc<
         final isValidating =
             _getAsyncValidatorsError(value: newValue, error: error);
 
-        yield state.copyWith(
+        emit(state.copyWith(
           value: Optional.fromNullable(newValue),
           error: Optional.fromNullable(error),
           isInitial: false,
           isValidated: _isValidated(isValidating),
           isValidating: isValidating,
-        );
+        ));
       }
     }
   }

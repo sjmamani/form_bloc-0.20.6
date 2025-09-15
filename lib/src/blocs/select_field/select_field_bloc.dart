@@ -100,36 +100,37 @@ class SelectFieldBloc<Value, ExtraData> extends SingleFieldBloc<Value?, Value,
   void removeItem(Value item) => add(RemoveFieldBlocItem(item));
 
   @override
-  Stream<SelectFieldBlocState<Value, ExtraData>> _mapCustomEventToState(
+  void _mapCustomEventToState(
     FieldBlocEvent event,
-  ) async* {
+    Emitter<SelectFieldBlocState<Value, ExtraData>> emit,
+  ) {
     if (event is UpdateFieldBlocItems<Value>) {
       var items = event.items ?? [];
       items = SingleFieldBloc._itemsWithoutDuplicates(items);
 
-      yield state.copyWith(
+      emit(state.copyWith(
         items: Optional.fromNullable(items),
         value: items.contains(value) ? null : Optional.absent(),
-      );
+      ));
     } else if (event is AddFieldBlocItem<Value>) {
       var items = state.items ?? [];
-      yield state.copyWith(
+      emit(state.copyWith(
         items: Optional.fromNullable(
           SingleFieldBloc._itemsWithoutDuplicates(
             List<Value>.from(items)..add(event.item),
           ),
         ),
-      );
+      ));
     } else if (event is RemoveFieldBlocItem<Value>) {
       var items = state.items;
       if (items != null && items.isNotEmpty) {
         items = SingleFieldBloc._itemsWithoutDuplicates(
           List<Value>.from(items)..remove(event.item),
         );
-        yield state.copyWith(
+        emit(state.copyWith(
           items: Optional.fromNullable(items),
           value: items.contains(value) ? null : Optional.absent(),
-        );
+        ));
       }
     }
   }
